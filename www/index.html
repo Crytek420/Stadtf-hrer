@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.anthropic.com https://overpass-api.de https://overpass.private.coffee https://routing.openstreetmap.de https://nominatim.openstreetmap.org https://*.wikipedia.org">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Stadtführer</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body data-seite="planen">
+<div id="karte" aria-label="Karte"></div>
+<button id="mitte" type="button" aria-label="Karte auf meinen Standort setzen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
+<div id="meldung" role="status" hidden></div>
+
+<main id="blatt">
+  <section id="planen">
+    <header><h1>Stadtführer</h1><button id="zuEinst" type="button" class="flach">Einstellungen</button></header>
+    <div id="weiter" class="hinweis" hidden><p>Deine letzte Tour ist noch offen.</p><button id="weiterJa" type="button">Weitergehen</button><button id="weiterNein" type="button" class="flach">Verwerfen</button></div>
+    <label for="start">Start</label>
+    <div class="reihe"><input id="start" type="text" placeholder="Mein Standort" autocomplete="off" enterkeyhint="search"><button id="hier" type="button" class="flach" hidden>Mein Standort</button></div>
+    <p class="klein" id="startInfo">Leer lassen für deinen Standort, Adresse eintippen oder auf die Karte tippen.</p>
+    <label for="dauer">Dauer <output id="dauerT" for="dauer"></output></label>
+    <input id="dauer" type="range" min="30" max="300" step="15">
+    <fieldset><legend>Ende</legend><div class="wahl"><input type="radio" name="rund" id="rund1" value="1"><label for="rund1">Zurück zum Start</label><input type="radio" name="rund" id="rund0" value="0"><label for="rund0">Irgendwo</label></div></fieldset>
+    <fieldset><legend>Zwischenstopps</legend><div class="wahl" id="pausen"></div></fieldset>
+    <label for="wunsch">Wünsche</label>
+    <textarea id="wunsch" rows="2" placeholder="z. B. Einschusslöcher von 1956, wenig Kirchen, Judenviertel"></textarea>
+    <button id="los" type="button" class="gross">Tour planen</button>
+    <button id="frei" type="button" class="zweit">Ohne Route loslaufen</button>
+  </section>
+
+  <section id="warten"><h2 id="wartenT">Plane deine Tour</h2><ol id="schritte"></ol><button id="abbruch" type="button" class="zweit">Abbrechen</button></section>
+
+  <section id="plan">
+    <h2 id="planT"></h2><p id="planI" class="zahlen"></p>
+    <ol id="stopps"></ol>
+    <button id="startTour" type="button" class="gross">Tour starten</button>
+    <div class="reihe"><button id="neu" type="button" class="zweit">Neu planen</button><button id="zurueck" type="button" class="zweit">Ändern</button></div>
+  </section>
+
+  <section id="tour">
+    <div id="ziel"><p id="zielN"></p><p id="zielW" class="zahlen"></p></div>
+    <div id="text" aria-live="polite"></div>
+    <div class="reihe" id="knoepfe"><button id="pause" type="button">Pause</button><button id="mehr" type="button">Erzähl was</button><button id="skip" type="button">Nächster</button></div>
+    <form id="frage" class="reihe"><input id="frageT" type="text" placeholder="Was ist das da links?" autocomplete="off" aria-label="Frage stellen" enterkeyhint="send"><button id="mikro" type="button" aria-label="Frage sprechen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><button type="submit">Fragen</button></form>
+    <details id="verlauf"><summary>Schon erzählt</summary><div id="alt"></div></details>
+    <footer><span id="kosten" class="klein"></span><button id="ende" type="button" class="flach">Tour beenden</button></footer>
+  </section>
+</main>
+
+<dialog id="einst">
+  <form method="dialog">
+    <h2>Einstellungen</h2>
+    <label for="schluessel">Anthropic-API-Schlüssel</label>
+    <input id="schluessel" type="password" autocomplete="off" placeholder="sk-ant-…">
+    <p class="klein" id="schluesselInfo"></p>
+    <label for="modell">KI-Modell</label>
+    <select id="modell"></select>
+    <label for="takt">Wie oft erzählen?</label>
+    <select id="takt"><option value="60">Viel, etwa jede Minute</option><option value="120">Normal, etwa alle 2 Minuten</option><option value="240">Wenig, etwa alle 4 Minuten</option></select>
+    <label for="umfang">Wie ausführlich?</label>
+    <select id="umfang"><option value="kurz">Kurz, 2 bis 3 Sätze</option><option value="mittel">Mittel, 4 bis 5 Sätze</option><option value="lang">Ausführlich, bis 9 Sätze</option></select>
+    <label for="rate">Sprechtempo <output id="rateT" for="rate"></output></label>
+    <input id="rate" type="range" min="0.7" max="1.6" step="0.1">
+    <label class="haken"><input id="gruppe" type="checkbox"> Wir sind mehrere</label>
+    <label class="haken"><input id="ansagen" type="checkbox"> Abbiegen ansagen</label>
+    <label class="haken"><input id="suche" type="checkbox"> KI darf im Internet nachsehen</label>
+    <div class="reihe"><button id="probe" type="button" class="zweit">Stimme testen</button><button id="fertig" value="ok" class="gross">Fertig</button></div>
+  </form>
+</dialog>
+<script src="leaflet.js"></script>
+<script src="kern.js"></script>
+<script src="netz.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
