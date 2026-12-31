@@ -6,7 +6,7 @@ const lies = (k, v) => { try { const x = localStorage.getItem(k); return x == nu
 const merke = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 
 // ---------- Einstellungen
-const E = Object.assign({ modell: MODELLE[0].id, takt: 120, umfang: 'mittel', rate: 1, gruppe: true, ansagen: true, suche: true, dauer: 90, rund: 1, pausen: [], wunsch: '' }, lies('einst', {}));
+const E = Object.assign({ modell: MODELLE[0].id, takt: 120, umfang: 'mittel', rate: 1, stimme: '', gruppe: true, ansagen: true, suche: true, dauer: 90, rund: 1, pausen: [], wunsch: '' }, lies('einst', {}));
 const sichere = () => merke('einst', E);
 const schluessel = { lies: () => (SF ? SF.geheimLies() : lies('schluessel', '')) || '', schreib: s => SF ? SF.geheimSchreib(s) : merke('schluessel', s || null) };
 const wir = (mehrere, allein) => E.gruppe ? mehrere : allein;
@@ -282,12 +282,20 @@ window.sfZurueck = () => { const s = document.body.dataset.seite; if ($('einst')
 $('modell').replaceChildren(...MODELLE.map(m => neu('option', { value: m.id, textContent: m.name })));
 function einstAuf() {
   const da = schluessel.lies(); $('schluessel').value = ''; $('schluessel').placeholder = da ? 'Gespeichert, endet auf ' + da.slice(-4) : 'sk-ant-…'; $('schluesselInfo').textContent = 'Bleibt nur auf diesem Gerät. Schlüssel gibt es auf platform.claude.com.' + (da ? ' Leer lassen, um den gespeicherten zu behalten.' : '');
-  $('modell').value = E.modell; $('takt').value = E.takt; $('umfang').value = E.umfang; $('rate').value = E.rate; for (const k of ['gruppe', 'ansagen', 'suche']) $(k).checked = E[k]; rateZeig(); if (!$('einst').open) $('einst').showModal();
+  $('modell').value = E.modell; $('takt').value = E.takt; $('umfang').value = E.umfang; $('rate').value = E.rate; for (const k of ['gruppe', 'ansagen', 'suche']) $(k).checked = E[k]; rateZeig(); stimmenZeig(); if (!$('einst').open) $('einst').showModal();
 }
+function stimmenZeig() {
+  let l = []; if (SF) try { l = JSON.parse(SF.stimmen()); } catch (e) { }
+  $('stimmeFeld').hidden = !SF; $('stimme').replaceChildren(neu('option', { value: '', textContent: 'Automatisch die beste' }), ...l.map((v, i) => neu('option', { value: v.id, textContent: `Stimme ${i + 1}, ${v.netz ? 'online' : 'auf dem Handy'}${v.guete >= 500 ? ', sehr gut' : v.guete >= 400 ? ', gut' : v.guete < 300 ? ', einfach' : ''}${v.land && !/^(DE|DEU)$/.test(v.land) ? ' (' + v.land + ')' : ''}` })));
+  $('stimme').value = l.some(v => v.id === E.stimme) ? E.stimme : '';
+  $('stimmeInfo').textContent = l.length > 1 ? 'Online-Stimmen klingen meist natürlicher. Ohne Netz springt eine Handystimme ein.' : 'Dein Handy bietet hier höchstens eine deutsche Stimme. Weitere gibt es in den Android-Einstellungen unter Sprachausgabe.';
+}
+const stimmeSetz = () => { if (SF) SF.stimme($('stimme').value); }; $('stimme').onchange = () => { stimmeSetz(); $('probe').click(); };
 const rateZeig = () => { $('rateT').textContent = (+$('rate').value).toFixed(1).replace('.', ',') + '-fach'; }; $('rate').oninput = rateZeig;
-function einstZu() { const s = $('schluessel').value.trim(); if (s) { schluessel.schreib(s); $('schluessel').value = ''; if (U) U.sperre = 0; } E.modell = $('modell').value; E.takt = +$('takt').value; E.umfang = $('umfang').value; E.rate = +$('rate').value; for (const k of ['gruppe', 'ansagen', 'suche']) E[k] = $(k).checked; Stimme.tempo = E.rate; sichere(); }
+function einstZu() { const s = $('schluessel').value.trim(); if (s) { schluessel.schreib(s); $('schluessel').value = ''; if (U) U.sperre = 0; } E.modell = $('modell').value; E.takt = +$('takt').value; E.umfang = $('umfang').value; E.rate = +$('rate').value; if (SF && $('stimme').options.length > 1) { E.stimme = $('stimme').value; stimmeSetz(); } for (const k of ['gruppe', 'ansagen', 'suche']) E[k] = $(k).checked; Stimme.tempo = E.rate; sichere(); }
 $('einst').addEventListener('close', einstZu); $('zuEinst').onclick = einstAuf; $('probe').onclick = () => { Stimme.tempo = +$('rate').value; Stimme.still(); Stimme.sag('Hallo, ich bin dein Stadtführer. Die Kettenbrücke wurde 1849 eröffnet.'); };
 
+if (SF) SF.stimme(E.stimme);
 if (SF) SF.tourEnde(); // falls die Seite mitten in einer Tour neu geladen wurde
 { const t = lies('tour', null); $('weiter').hidden = !(t && t.gesichert && Date.now() - t.gesichert < 12 * 3600e3); }
 orten();

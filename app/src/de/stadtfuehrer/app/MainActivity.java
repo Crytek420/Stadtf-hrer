@@ -110,6 +110,8 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
     @JavascriptInterface public void tourEnde() { ui.post(new Runnable() { public void run() { TourDienst.stopp(MainActivity.this); if (!sichtbar) ortung.stopp(); } }); }
     @JavascriptInterface public void notiz(final String t) { ui.post(new Runnable() { public void run() { TourDienst.notiz(MainActivity.this, t); } }); }
     @JavascriptInterface public void sprich(final int id, final String t, final double tempo) { ui.post(new Runnable() { public void run() { stimme.sprich(id, t, (float) tempo); } }); }
+    @JavascriptInterface public String stimmen() { return stimme.liste(); }
+    @JavascriptInterface public void stimme(final String n) { ui.post(new Runnable() { public void run() { stimme.stimme(n); } }); }
     @JavascriptInterface public void still() { ui.post(new Runnable() { public void run() { stimme.still(); } }); }
     @JavascriptInterface public void mikro() { ui.post(new Runnable() { public void run() { try { startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE").putExtra(RecognizerIntent.EXTRA_PROMPT, "Was willst du wissen?"), A_MIKRO); } catch (Exception e) { meldung("Dieses Handy hat keine Spracheingabe. Tipp die Frage ein."); } } }); }
   }

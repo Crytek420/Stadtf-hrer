@@ -46,7 +46,7 @@ class Welt:
         return 404, ''
 BRUECKE = """window.LOG=[];window.UHR=0;window.GEHEIM=%s;const echt=Date.now.bind(Date),t0=echt();Date.now=()=>t0+window.UHR*1000+(echt()-t0);
 window.SF={http:(i,m,u,k,b)=>window.pyHttp(m,u,k,b).then(r=>sfHttp(i,r[0],r[1])),geheimLies:()=>GEHEIM,geheimSchreib:s=>{GEHEIM=s},orten(){},tour(t){LOG.push(['tour',t])},tourEnde(){LOG.push(['ende'])},notiz(t){LOG.push(['notiz',t])},
-sprich(i,t){LOG.push(['sprich',t]);window.LETZT=i},still(){LOG.push(['still'])},mikro(){sfGehoert('Was ist das da links?')}};"""
+sprich(i,t){LOG.push(['sprich',t]);window.LETZT=i},still(){LOG.push(['still'])},stimmen:()=>JSON.stringify([{id:'de-x-a',guete:500,netz:true,land:'DE'},{id:'de-x-b',guete:400,netz:false,land:'DE'}]),stimme(n){LOG.push(['stimme',n])},mikro(){sfGehoert('Was ist das da links?')}};"""
 OK = 0
 def pruef(b, was):
     global OK
@@ -123,7 +123,7 @@ with sync_playwright() as pw:
     # 4. Tram: Ort wird vorausgerechnet, kein Umplanen, keine Abbiege-Ansagen
     w = Welt(); l = Lauf(br, w); l.ort(bei(-600, 0)); l.p.click('#frei'); l.geh(bei(500, 0), 9); x = json.loads(w.ki[-1]['messages'][0]['content']); pruef('fährt' in x['bewegung'], 'merkt, dass man fährt'); l.zu()
     # 5. Ohne Schlüssel; Schlüssel eintragen
-    l = Lauf(br, Welt(), geheim=''); l.p.click('#los'); pruef(l.js("document.getElementById('einst').open"), 'fragt nach Schlüssel'); l.p.fill('#schluessel', 'sk-ant-test1234'); l.bild('6-einst'); l.p.click('#fertig'); l.p.wait_for_timeout(50); pruef(l.js('GEHEIM') == 'sk-ant-test1234', 'Schlüssel gespeichert'); pruef('sk-ant' not in l.js('JSON.stringify(localStorage)'), 'Schlüssel nicht im Webspeicher'); l.zu()
+    l = Lauf(br, Welt(), geheim=''); l.p.click('#los'); pruef(l.js("document.getElementById('einst').open"), 'fragt nach Schlüssel'); l.p.fill('#schluessel', 'sk-ant-test1234'); l.p.select_option('#stimme', 'de-x-b'); pruef(l.js("LOG.some(x=>x[0]=='stimme'&&x[1]=='de-x-b')") and any('Stadtführer' in t for t in l.gesagt()), 'Stimme wird gewählt und vorgespielt'); l.bild('6-einst'); l.p.click('#fertig'); l.p.wait_for_timeout(50); pruef(l.js('GEHEIM') == 'sk-ant-test1234', 'Schlüssel gespeichert'); pruef(l.js('E.stimme') == 'de-x-b', 'Stimme gemerkt'); l.p.click('#zuEinst'); pruef(l.p.input_value('#stimme') == 'de-x-b', 'Stimme bleibt gewählt'); l.p.click('#fertig'); pruef('sk-ant' not in l.js('JSON.stringify(localStorage)'), 'Schlüssel nicht im Webspeicher'); l.zu()
     # 6. Normaler Browser ohne Android-Teil
     c = br.new_context(viewport=dict(width=1200, height=800), geolocation=dict(latitude=S[0], longitude=S[1]), permissions=['geolocation']); p = c.new_page(); f = []; p.on('pageerror', lambda e: f.append(str(e))); p.route('https://**', lambda r: r.abort()); p.goto(URL); warte(p, '!!S.pos'); pruef(not f and p.is_hidden('#mikro'), 'läuft im Browser ' + str(f)); c.close(); br.close()
 print(f'Alles grün, {OK} Prüfungen')
