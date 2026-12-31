@@ -27,7 +27,7 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
 
   @SuppressWarnings({"deprecation"}) @Override protected void onCreate(Bundle b) {
     super.onCreate(b); String v = "1"; try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { }
-    kennung = "Stadtfuehrer/" + v + " (Android; +https://github.com/Crytek420/stadtfuehrer)";
+    kennung = "Stadtfuehrer/" + v + " (Android; +https://github.com/Crytek420/Stadtf-hrer)";
     try { if (HttpResponseCache.getInstalled() == null) HttpResponseCache.install(new File(getCacheDir(), "karten"), 80L * 1024 * 1024); } catch (Exception e) { }
     tresor = new Tresor(this); ortung = new Ortung(this, this); stimme = new Stimme(this, this); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     TourDienst.beiEnde = new Runnable() { public void run() { js("sfEnde()"); } };
