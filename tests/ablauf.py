@@ -52,6 +52,12 @@ def pruef(b, was):
     global OK
     if not b: raise AssertionError(was)
     OK += 1
+def warte(p, bedingung, ms=8000):
+    # Nicht wait_for_function: Das nutzt eval, und das verbietet die Sicherheitsregel der Seite
+    for _ in range(ms // 10):
+        if p.evaluate(bedingung): return
+        p.wait_for_timeout(10)
+    raise AssertionError('Zeit abgelaufen: ' + bedingung)
 class Lauf:
     def __init__(s, br, welt, geheim='sk-ant-test1234', dunkel=False):
         s.w = welt; s.c = br.new_context(viewport=dict(width=390, height=844), color_scheme='dark' if dunkel else 'light', device_scale_factor=2); s.p = s.c.new_page(); s.f = []
@@ -64,7 +70,7 @@ class Lauf:
         for _ in range(60):
             if not s.js("Stimme.jetzt?(sfSprach(LETZT),1):0"): break
     def ruhe(s):
-        s.p.wait_for_function('!U||!U.arbeit&&!U.wegLaedt&&!U.orteLaedt', timeout=8000)
+        warte(s.p, '!U||!U.arbeit&&!U.wegLaedt&&!U.orteLaedt')
     def geh(s, ziel, tempo=1.4, stopp=lambda: False):
         for _ in range(900):
             k = 111195 * math.cos(math.radians(S[0])); dn = (ziel['lat'] - s.pos['lat']) * 111195; do = (ziel['lon'] - s.pos['lon']) * k; d = math.hypot(dn, do)
@@ -119,5 +125,5 @@ with sync_playwright() as pw:
     # 5. Ohne Schlüssel; Schlüssel eintragen
     l = Lauf(br, Welt(), geheim=''); l.p.click('#los'); pruef(l.js("document.getElementById('einst').open"), 'fragt nach Schlüssel'); l.p.fill('#schluessel', 'sk-ant-test1234'); l.bild('6-einst'); l.p.click('#fertig'); l.p.wait_for_timeout(50); pruef(l.js('GEHEIM') == 'sk-ant-test1234', 'Schlüssel gespeichert'); pruef('sk-ant' not in l.js('JSON.stringify(localStorage)'), 'Schlüssel nicht im Webspeicher'); l.zu()
     # 6. Normaler Browser ohne Android-Teil
-    c = br.new_context(viewport=dict(width=1200, height=800), geolocation=dict(latitude=S[0], longitude=S[1]), permissions=['geolocation']); p = c.new_page(); f = []; p.on('pageerror', lambda e: f.append(str(e))); p.route('https://**', lambda r: r.abort()); p.goto(URL); p.wait_for_function('S.pos'); pruef(not f and p.is_hidden('#mikro'), 'läuft im Browser ' + str(f)); c.close(); br.close()
+    c = br.new_context(viewport=dict(width=1200, height=800), geolocation=dict(latitude=S[0], longitude=S[1]), permissions=['geolocation']); p = c.new_page(); f = []; p.on('pageerror', lambda e: f.append(str(e))); p.route('https://**', lambda r: r.abort()); p.goto(URL); warte(p, '!!S.pos'); pruef(not f and p.is_hidden('#mikro'), 'läuft im Browser ' + str(f)); c.close(); br.close()
 print(f'Alles grün, {OK} Prüfungen')
