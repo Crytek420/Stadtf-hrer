@@ -95,26 +95,75 @@ async function fussweg(p) {
   return { linie: r.geometry.coordinates, meter: r.distance, manoever: Kern.manoever(r), enden: r.legs.map(l => w += l.distance), tueren: (j.waypoints || []).slice(1).map(x => ({ lon: x.location[0], lat: x.location[1] })) };
 }
 
+/** Ganzer Weg über alle Stopps: zu Fuß über OSRM, zwischen Ein- und Ausstieg die Linie der Fahrt */
+async function ganzerWeg(start, stopps) {
+  const teile = []; let fuss = [start];
+  for (const o of stopps) {
+    if (o.halt !== 'aus') { fuss.push(o); continue; }
+    if (fuss.length > 1) teile.push(await fussweg(fuss));
+    teile.push(Kern.fahrtTeil(fuss[fuss.length - 1], o)); fuss = [o];
+  }
+  if (fuss.length > 1) teile.push(await fussweg(fuss));
+  return Kern.fuege(teile);
+}
+/** Fahrplanauskunft von Transitous. Liefert null, wenn Laufen genauso gut ist. */
+async function nahverkehr(a, b, ab, gehMin) {
+  const ort = p => p.lat.toFixed(6) + '%2C' + p.lon.toFixed(6);
+  const j = await hole(`https://api.transitous.org/api/v6/plan?fromPlace=${ort(a)}&toPlace=${ort(b)}&time=${encodeURIComponent(new Date(ab).toISOString())}&timetableView=false&transitModes=TRAM,SUBWAY,BUS,SUBURBAN,REGIONAL_RAIL,FERRY,FUNICULAR,AERIAL_LIFT&language=de`);
+  return Kern.verbindung(j, ab, gehMin);
+}
+
 // ---------- KI
-const MODELLE = [ // Preise in Dollar je Million Tokens, Stand Dezember 2026
-  { id: 'claude-sonnet-5-6', name: 'Sonnet 5.6, empfohlen', ein: 2, aus: 10 }, { id: 'claude-opus-5-6', name: 'Opus 5.6, am klügsten, doppelter Preis', ein: 4, aus: 20 }, { id: 'claude-haiku-5-5', name: 'Haiku 5.5, sehr günstig', ein: 0.1, aus: 0.5 }];
-async function ki({ schluessel, modell, system, inhalt, schema, effort, suche, kosten }) {
-  if (!schluessel) throw new Fehler('Es fehlt der API-Schlüssel. Trag ihn in den Einstellungen ein.', 'schluessel');
-  const preis = MODELLE.find(m => m.id === modell) || MODELLE[0];
+const MODELLE = [ // Preise in Dollar je Million Tokens, Claude Stand Dezember 2026, OpenAI Stand Januar 2027
+  { id: 'claude-sonnet-5-6', name: 'Sonnet 5.6, empfohlen', ein: 2, aus: 10 }, { id: 'claude-opus-5-6', name: 'Opus 5.6, am klügsten, doppelter Preis', ein: 4, aus: 20 }, { id: 'claude-haiku-5-5', name: 'Haiku 5.5, sehr günstig', ein: 0.1, aus: 0.5 },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol, ausgewogen', ein: 2, aus: 10, von: 'openai' }, { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra, am klügsten, vierfacher Preis', ein: 8, aus: 40, von: 'openai' }, { id: 'gpt-6-luna', name: 'GPT-6 Luna, sehr günstig', ein: 0.1, aus: 0.5, von: 'openai' }];
+const ANBIETER = { anthropic: 'Anthropic', openai: 'OpenAI' };
+const anbieterVon = id => (MODELLE.find(m => m.id === id) || MODELLE[0]).von || 'anthropic';
+/** Fehler, die bei beiden Anbietern gleich aussehen */
+function kiFehler(r, j, wer) {
+  const e = (j && j.error) || {}, t = e.message || '';
+  if (r.status === 0) return new Fehler('Keine Internetverbindung.', 'netz');
+  if (r.status === 401) return new Fehler(`Der API-Schlüssel stimmt nicht (${ANBIETER[wer]}).`, 'schluessel');
+  if (r.status === 402 || e.code === 'insufficient_quota' || e.type === 'insufficient_quota' || /credit balance|billing/i.test(t)) return new Fehler(`Das Guthaben des API-Schlüssels ist leer (${ANBIETER[wer]}).`, 'schluessel');
+  if (r.status === 403 || e.code === 'model_not_found') return new Fehler('Der API-Schlüssel darf das nicht. ' + t, 'schluessel');
+  if (r.status === 429 || r.status >= 500) return new Fehler('Die KI ist gerade überlastet.', 'voll');
+  return new Fehler('Die KI meldet einen Fehler: ' + (t || r.status), 'ki');
+}
+async function kiOpenAI({ schluessel, system, inhalt, schema, effort, suche, kosten }, preis) {
+  const b = { model: preis.id, store: false, max_output_tokens: 25000, instructions: system, input: inhalt, reasoning: { effort }, text: { format: { type: 'json_schema', name: 'antwort', strict: true, schema } } };
+  if (suche) { b.tools = [{ type: 'web_search', search_context_size: 'low' }]; b.max_tool_calls = suche; }
+  for (let i = 0; i < 2; i++) {
+    const r = await http('https://api.openai.com/v1/responses', { method: 'POST', kopf: { 'content-type': 'application/json', authorization: 'Bearer ' + schluessel }, inhalt: JSON.stringify(b) });
+    let j = null; try { j = JSON.parse(r.text); } catch (e) { }
+    if (r.status !== 200 || !j) {
+      if (r.status === 400 && b.tools && /web.?search/i.test((j && j.error && j.error.message) || '')) { delete b.tools; delete b.max_tool_calls; continue; }
+      throw kiFehler(r, j, 'openai');
+    }
+    const u = j.usage || {}, alt = (u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0, aus = j.output || [], such = aus.filter(o => o.type === 'web_search_call' && (!o.action || o.action.type === 'search')).length;
+    if (kosten) kosten(((u.input_tokens || 0) - alt * 0.9) * preis.ein / 1e6 + (u.output_tokens || 0) * preis.aus / 1e6 + such * 0.01);
+    const teile = aus.filter(o => o.type === 'message').flatMap(o => o.content || []), t = teile.filter(c => c.type === 'output_text').pop();
+    if (teile.some(c => c.type === 'refusal')) throw new Fehler('Dazu sagt die KI nichts.', 'ki');
+    if (j.status === 'incomplete' || !t) throw new Fehler('Die Antwort der KI war unvollständig.', 'ki');
+    let a; try { a = JSON.parse(t.text); } catch (e) { throw new Fehler('Die Antwort der KI war unvollständig.', 'ki'); }
+    // OpenAI verlangt, dass Quellen aus der Websuche anklickbar angezeigt werden
+    const q = new Map(); for (const n of t.annotations || []) if (n.type === 'url_citation' && /^https:\/\//.test(n.url || '')) q.set(n.url, n.title || n.url);
+    if (q.size) a.quellen = [...q].slice(0, 4).map(([url, titel]) => ({ url, titel })); return a;
+  }
+  throw new Fehler('Die KI wird nicht fertig.', 'ki');
+}
+async function ki(auftrag) {
+  const { schluessel, modell, system, inhalt, schema, effort, suche, kosten } = auftrag, preis = MODELLE.find(m => m.id === modell) || MODELLE[0], wer = anbieterVon(modell);
+  if (!schluessel) throw new Fehler(`Es fehlt der API-Schlüssel von ${ANBIETER[wer]}. Trag ihn in den Einstellungen ein.`, 'schluessel');
+  if (wer === 'openai') return kiOpenAI(auftrag, preis);
   const b = { model: preis.id, max_tokens: 16000, system, messages: [{ role: 'user', content: inhalt }], output_config: { effort, format: { type: 'json_schema', schema } } };
   if (suche) b.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: suche, allowed_callers: ['direct'] }];
   for (let i = 0; i < 4; i++) {
     const r = await http('https://api.anthropic.com/v1/messages', { method: 'POST', kopf: { 'content-type': 'application/json', 'x-api-key': schluessel, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, inhalt: JSON.stringify(b) });
     let j = null; try { j = JSON.parse(r.text); } catch (e) { }
-    if (r.status === 0) throw new Fehler('Keine Internetverbindung.', 'netz');
     if (r.status !== 200 || !j) {
       const t = (j && j.error && j.error.message) || '';
-      if (r.status === 401) throw new Fehler('Der API-Schlüssel stimmt nicht.', 'schluessel');
-      if (r.status === 402 || /credit balance|billing/i.test(t)) throw new Fehler('Das Guthaben des API-Schlüssels ist leer.', 'schluessel');
-      if (r.status === 403) throw new Fehler('Der API-Schlüssel darf das nicht. ' + t, 'schluessel');
       if (r.status === 400 && b.tools && /web.?search/i.test(t)) { delete b.tools; continue; } // Websuche im Konto abgeschaltet
-      if (r.status === 429 || r.status >= 500) throw new Fehler('Die KI ist gerade überlastet.', 'voll');
-      throw new Fehler('Die KI meldet einen Fehler: ' + (t || r.status), 'ki');
+      throw kiFehler(r, j, 'anthropic');
     }
     const u = j.usage || {}, such = (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
     if (kosten) kosten(((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * preis.ein / 1e6 + (u.output_tokens || 0) * preis.aus / 1e6 + such * 0.01);

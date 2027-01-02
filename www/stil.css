@@ -4,7 +4,11 @@
 @font-face{font-family:Overpass;font-weight:800;src:url(schrift/overpass-latin-ext-800-normal.woff2) format("woff2");unicode-range:U+0100-02FF,U+1E00-1EFF,U+20A0-20CF}
 @font-face{font-family:Overpass;font-weight:800;src:url(schrift/overpass-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
 :root{color-scheme:light;--bg:#fffdf6;--ink:#1c1a15;--leise:#635d4f;--feld:#f3eedd;--rand:#cbc3ab;--gelb:#ffcb05;--blau:#12448f;--rot:#b3201a}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1b1913;--ink:#f8f3e3;--leise:#b8b09b;--feld:#2c2920;--rand:#575140;--blau:#8fb8f5;--rot:#ff8c80}.leaflet-tile-pane{filter:brightness(.72) contrast(1.1) saturate(.8)}}
+html[data-design=dunkel]{color-scheme:dark;--bg:#1b1913;--ink:#f8f3e3;--leise:#b8b09b;--feld:#2c2920;--rand:#575140;--blau:#8fb8f5;--rot:#ff8c80}
+/* Kartenbilder umkehren und Farbton zurückdrehen: dunkle Karte, Parks bleiben grün, Wasser blau */
+html[data-design=dunkel] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.85) saturate(.7)}
+html[data-design=dunkel] #meldung{background:#3a3629;border:1px solid var(--rand)}
+html[data-design=dunkel] .leaflet-container .leaflet-control-attribution{background:#1b1913cc;color:var(--leise)}html[data-design=dunkel] .leaflet-control-attribution a{color:var(--blau)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -18,7 +22,7 @@ header,footer{display:flex;align-items:center;justify-content:space-between;gap:
 h1,h2{font-weight:800;line-height:1.1;margin:0;text-wrap:balance}h1{font-size:32px}h2{font-size:27px}
 label,legend{display:block;font-weight:800;margin:18px 0 6px;padding:0}output{font-weight:400;margin-left:6px}
 .klein{font-size:14px;color:var(--leise);margin:6px 0 0}
-input[type=text],input[type=password],textarea,select{width:100%;min-height:48px;font:inherit;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px;padding:10px 12px}
+input[type=text],input[type=password],input[type=number],input[type=datetime-local],textarea,select{width:100%;min-height:48px;font:inherit;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px;padding:10px 12px}
 textarea{resize:vertical;display:block}input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blau)}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--blau);flex:none}
 .haken{display:flex;align-items:center;gap:12px;font-weight:400;min-height:44px;margin:4px 0}
@@ -31,6 +35,7 @@ button:active{transform:translateY(1px)}button:disabled{opacity:.5}
 .flach{background:none;color:var(--blau);padding:10px 0}
 :focus-visible{outline:3px solid var(--blau);outline-offset:2px}
 .reihe{display:flex;gap:10px}.reihe>button{flex:1}#planen .reihe>.flach{flex:none}
+.zeit{display:flex;align-items:center;gap:8px 18px}.zeit label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400}.zeit input{width:82px;text-align:right}#wann{margin-top:8px}a{color:var(--blau)}
 .wahl{position:relative;display:flex;flex-wrap:wrap;gap:8px}.wahl input{position:absolute;opacity:0;width:1px;height:1px}
 .wahl label{font-weight:400;margin:0;min-height:44px;display:flex;align-items:center;padding:8px 15px;border:1px solid var(--rand);border-radius:6px;background:var(--feld);cursor:pointer}
 .wahl input:checked+label{background:var(--gelb);border-color:var(--gelb);color:#1c1a15;font-weight:800}.wahl input:focus-visible+label{outline:3px solid var(--blau);outline-offset:2px}
@@ -44,13 +49,13 @@ button:active{transform:translateY(1px)}button:disabled{opacity:.5}
 .zahlen{margin:6px 0 0;font-variant-numeric:tabular-nums}
 #stopps{list-style:none;padding:0;margin:14px 0 0}#stopps li{display:grid;grid-template-columns:34px 1fr 48px;gap:10px;padding:11px 0;border-top:1px solid var(--rand)}
 #stopps b{display:block;line-height:1.25}#stopps span{font-size:15px;color:var(--leise)}#stopps button{background:none;color:var(--leise);padding:0;font-size:24px}
-.nr{width:30px;height:30px;border-radius:50%;background:var(--blau);color:var(--bg);font:800 15px/31px Overpass,sans-serif;text-align:center}.nr.p{background:var(--gelb);color:#1c1a15}
-.pin{width:30px!important;height:30px!important;border-radius:50%;background:#12448f;color:#fff;font:800 15px/28px Overpass,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0007}.pin.p{background:#ffcb05;color:#1c1a15}.pin.weg{opacity:.45}
+.nr{width:30px;height:30px;border-radius:50%;background:var(--blau);color:var(--bg);font:800 15px/31px Overpass,sans-serif;text-align:center}.nr.p{background:var(--gelb);color:#1c1a15}.nr.h{border-radius:6px}
+.pin{width:30px!important;height:30px!important;border-radius:50%;background:#12448f;color:#fff;font:800 15px/28px Overpass,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0007}.pin.p{background:#ffcb05;color:#1c1a15}.pin.h{border-radius:6px}.pin.weg{opacity:.45}
 .ich{width:0!important;height:0!important}.ich i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:#d6221b;border:3px solid #fff;box-shadow:0 1px 5px #0008}.ich.r i::before{content:"";position:absolute;left:1px;top:-15px;border:7px solid transparent;border-bottom:11px solid #d6221b;border-top:0}
 #ziel{border-bottom:1px solid var(--rand);padding-bottom:12px}#zielN{font:800 23px/1.15 Overpass,sans-serif;margin:0}
 #text{font-size:19px;line-height:1.5;margin:14px 0;min-height:86px}#text mark{background:none;color:inherit;box-shadow:inset 0 -.45em 0 color-mix(in srgb,var(--gelb) 55%,transparent)}
 #knoepfe button{padding:10px 6px}#frage{margin-top:10px}#frage input{flex:1 1 auto}#frage button{flex:none}#mikro{width:50px;padding:0;display:grid;place-items:center}
-details{margin-top:14px}summary{min-height:44px;display:flex;align-items:center;font-weight:800;cursor:pointer}#alt p{margin:0 0 14px;font-size:16px}#alt b{display:block}
+details{margin-top:14px}summary{min-height:44px;display:flex;align-items:center;font-weight:800;cursor:pointer}#alt .abschnitt{margin:0 0 14px;font-size:16px}#alt b{display:block}
 footer{margin-top:8px;border-top:1px solid var(--rand);padding-top:4px}footer button{color:var(--rot)}
 dialog{border:0;border-top:6px solid var(--gelb);padding:20px 18px;width:min(100%,560px);max-width:100%;max-height:94%;background:var(--bg);color:var(--ink);margin:auto auto 0}dialog::backdrop{background:#000a}dialog .gross{margin-top:0;width:auto}dialog .reihe{margin-top:18px}
 .leaflet-container{font:12px Overpass,sans-serif}

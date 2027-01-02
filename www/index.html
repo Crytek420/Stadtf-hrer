@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.anthropic.com https://overpass-api.de https://overpass.private.coffee https://routing.openstreetmap.de https://nominatim.openstreetmap.org https://*.wikipedia.org">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.anthropic.com https://api.openai.com https://api.transitous.org https://overpass-api.de https://overpass.private.coffee https://routing.openstreetmap.de https://nominatim.openstreetmap.org https://*.wikipedia.org">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Stadtführer</title>
+<script src="design.js"></script>
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="stil.css">
 </head>
@@ -22,8 +23,12 @@
     <div class="reihe"><input id="start" type="text" placeholder="Mein Standort" autocomplete="off" enterkeyhint="search"><button id="hier" type="button" class="flach" hidden>Mein Standort</button></div>
     <p class="klein" id="startInfo">Leer lassen für deinen Standort, Adresse eintippen oder auf die Karte tippen.</p>
     <label for="dauer">Dauer <output id="dauerT" for="dauer"></output></label>
-    <input id="dauer" type="range" min="30" max="300" step="15">
+    <input id="dauer" type="range" min="15" max="480" step="15" aria-label="Dauer grob">
+    <div class="zeit"><label><input id="dauerH" type="number" inputmode="numeric" min="0" max="10" step="1"> Std.</label><label><input id="dauerM" type="number" inputmode="numeric" min="0" max="59" step="1"> Min.</label></div>
+    <fieldset><legend>Beginn</legend><div class="wahl"><input type="radio" name="wann" id="wann0" value="0" checked><label for="wann0">Jetzt</label><input type="radio" name="wann" id="wann1" value="1"><label for="wann1">Später</label></div><input id="wann" type="datetime-local" aria-label="Datum und Uhrzeit" hidden></fieldset>
     <fieldset><legend>Ende</legend><div class="wahl"><input type="radio" name="rund" id="rund1" value="1"><label for="rund1">Zurück zum Start</label><input type="radio" name="rund" id="rund0" value="0"><label for="rund0">Irgendwo</label></div></fieldset>
+    <label class="haken"><input id="oepnv" type="checkbox"> Bus und Bahn erlauben</label>
+    <p class="klein" id="oepnvInfo" hidden>Für Wege ab etwa 1 km. Fahrpläne von <a href="https://transitous.org/sources" target="_blank" rel="noopener">Transitous</a>, Fahrkarte nicht vergessen.</p>
     <fieldset><legend>Zwischenstopps</legend><div class="wahl" id="pausen"></div></fieldset>
     <label for="wunsch">Wünsche</label>
     <textarea id="wunsch" rows="2" placeholder="z. B. Einschusslöcher von 1956, wenig Kirchen, Judenviertel"></textarea>
@@ -34,7 +39,7 @@
   <section id="warten"><h2 id="wartenT">Plane deine Tour</h2><ol id="schritte"></ol><button id="abbruch" type="button" class="zweit">Abbrechen</button></section>
 
   <section id="plan">
-    <h2 id="planT"></h2><p id="planI" class="zahlen"></p>
+    <h2 id="planT"></h2><p id="planB" class="zahlen"></p><p id="planI" class="zahlen"></p>
     <ol id="stopps"></ol>
     <button id="startTour" type="button" class="gross">Tour starten</button>
     <div class="reihe"><button id="neu" type="button" class="zweit">Neu planen</button><button id="zurueck" type="button" class="zweit">Ändern</button></div>
@@ -53,11 +58,14 @@
 <dialog id="einst">
   <form method="dialog">
     <h2>Einstellungen</h2>
-    <label for="schluessel">Anthropic-API-Schlüssel</label>
-    <input id="schluessel" type="password" autocomplete="off" placeholder="sk-ant-…">
-    <p class="klein" id="schluesselInfo"></p>
+    <fieldset><legend>Darstellung</legend><div class="wahl" id="design"><input type="radio" name="design" id="d_auto" value="auto"><label for="d_auto">Wie das Gerät</label><input type="radio" name="design" id="d_hell" value="hell"><label for="d_hell">Hell</label><input type="radio" name="design" id="d_dunkel" value="dunkel"><label for="d_dunkel">Dunkel</label></div></fieldset>
     <label for="modell">KI-Modell</label>
     <select id="modell"></select>
+    <label for="schluessel">Anthropic-API-Schlüssel</label>
+    <input id="schluessel" type="password" autocomplete="off">
+    <label for="schluesselO">OpenAI-API-Schlüssel</label>
+    <input id="schluesselO" type="password" autocomplete="off">
+    <p class="klein" id="schluesselInfo"></p>
     <label for="takt">Wie oft erzählen?</label>
     <select id="takt"><option value="60">Viel, etwa jede Minute</option><option value="120">Normal, etwa alle 2 Minuten</option><option value="240">Wenig, etwa alle 4 Minuten</option></select>
     <label for="umfang">Wie ausführlich?</label>

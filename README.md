@@ -7,8 +7,8 @@ Ein Stadtführer im Ohr. Die App plant einen Spaziergang, läuft per GPS mit und
 ## Einrichten
 
 1. Beim ersten Start den **genauen** Standort erlauben.
-2. Unter Einstellungen den eigenen Anthropic-API-Schlüssel eintragen. Er wird verschlüsselt auf dem Handy abgelegt.
-3. Start, Dauer, Zwischenstopps und Wünsche angeben, „Tour planen“. Oder „Ohne Route loslaufen“.
+2. Unter Einstellungen einen eigenen API-Schlüssel von Anthropic oder OpenAI eintragen und das Modell wählen. Schlüssel werden verschlüsselt auf dem Handy abgelegt.
+3. Start, Dauer (15 Minuten bis 10 Stunden), Beginn, Zwischenstopps und Wünsche angeben, auf Wunsch „Bus und Bahn erlauben“, „Tour planen“. Oder „Ohne Route loslaufen“.
 
 Für Pausen, Fragen und Überspringen gibt es Knöpfe, die Tour läuft auch mit ausgeschaltetem Bildschirm weiter.
 
@@ -17,16 +17,17 @@ Für Pausen, Fragen und Überspringen gibt es Knöpfe, die Tour läuft auch mit 
 | Schritt | Womit |
 |---|---|
 | Orte finden | OpenStreetMap (Overpass), Ersatz: Umkreissuche von Wikipedia |
-| Auswählen | Claude bekommt die echten Orte samt Wünschen und Uhrzeit und wählt aus |
+| Auswählen | Die KI (Claude oder GPT) bekommt die echten Orte samt Wünschen und Beginn und wählt aus |
 | Reihenfolge und Zeit | `www/kern.js` rechnet und streicht, bis es in die Dauer passt |
 | Fußweg | OSRM bei routing.openstreetmap.de |
+| Bus und Bahn | Transitous (Fahrplan), nur für Wege ab 1 km und nur, wenn es mindestens 5 Minuten spart. Höchstens einmal umsteigen |
 | Wann wird geredet? | Bei Ankunft, wenn ein bekannter Ort nah ist, sonst im eingestellten Takt. Im Stehen kaum, in der Pause gar nicht |
-| Was wird erzählt? | Claude bekommt Umgebung, Wikipedia-Texte, Gehrichtung und das schon Erzählte. Es darf im Internet nachsehen und auch schweigen |
+| Was wird erzählt? | Die KI bekommt Umgebung, Wikipedia-Texte, Gehrichtung und das schon Erzählte. Es darf im Internet nachsehen und auch schweigen |
 | Links oder rechts? | Rechnet die App aus der Gehrichtung, die KI darf es nur übernehmen |
 
 ## Aufbau
 
-- `www/`: die ganze Oberfläche und Logik als HTML und JavaScript, ohne Build-Schritt. `kern.js` rechnet, `netz.js` spricht mit Diensten, KI und Stimme, `app.js` steuert.
+- `www/`: die ganze Oberfläche und Logik als HTML und JavaScript, ohne Build-Schritt. `kern.js` rechnet, `netz.js` spricht mit Diensten, KI und Stimme, `app.js` steuert, `design.js` schaltet hell und dunkel.
 - `app/`: der Android-Teil. Standort, Internet und Stimme laufen dort, weil ein Browser im Hintergrund einschläft.
 - `tests/`: `node --test tests/kern.test.js` und `python3 tests/ablauf.py` (braucht `pip install playwright` und Chrome).
 
@@ -36,8 +37,8 @@ APK bauen: `SF_KEYSTORE=… SF_PASS=… app/bauen.sh`. Vorher `versionCode` in `
 
 ## Daten und Kosten
 
-Standort und Umgebung gehen an Anthropic, OpenStreetMap-Dienste und Wikipedia. Einen eigenen Server gibt es nicht. Die KI kostet pro Anfrage, die App zeigt die geschätzte Summe. Eine vergessene Tour beendet sich selbst.
+Standort und Umgebung gehen an den gewählten KI-Anbieter (Anthropic oder OpenAI), OpenStreetMap-Dienste und Wikipedia, mit Bus und Bahn auch an Transitous. Einen eigenen Server gibt es nicht. Die KI kostet pro Anfrage, die App zeigt die geschätzte Summe. Eine vergessene Tour beendet sich selbst.
 
-Die Karten- und Routendienste sind kostenlos und für kleine, private Nutzung gedacht. Vor einer Veröffentlichung im Play Store braucht es andere Anbieter.
+Die Karten- und Routendienste sind kostenlos und für kleine, private Nutzung gedacht. Vor einer Veröffentlichung im Play Store braucht es andere Anbieter. [Transitous](https://transitous.org/api/) verlangt außerdem, dass die App quelloffen lizenziert und nicht kommerziell ist.
 
-Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Leaflet (BSD-2), Schrift Overpass (OFL).
+Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Fahrpläne: [Quellen von Transitous](https://transitous.org/sources). Leaflet (BSD-2), Schrift Overpass (OFL).

@@ -3,6 +3,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.location.Location;
 import android.net.Uri;
 import android.net.http.HttpResponseCache;
@@ -20,7 +21,7 @@ import org.json.*;
 /** Zeigt die Seite aus assets/www und gibt ihr, was ein Browser im Hintergrund nicht kann: Standort, Internet, Stimme, Schlüsselablage. */
 public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoerer {
   static final String HEIM = "https://localhost/"; static final int R_ORT = 1, R_NOTIZ = 2, A_MIKRO = 3;
-  static final Set<String> ZIELE = new HashSet<String>(Arrays.asList("api.anthropic.com", "overpass-api.de", "overpass.private.coffee", "routing.openstreetmap.de", "nominatim.openstreetmap.org"));
+  static final Set<String> ZIELE = new HashSet<String>(Arrays.asList("api.anthropic.com", "api.openai.com", "api.transitous.org", "overpass-api.de", "overpass.private.coffee", "routing.openstreetmap.de", "nominatim.openstreetmap.org"));
   private WebView web; private Ortung ortung; private Stimme stimme; private Tresor tresor; private String kennung; private boolean sichtbar, willOrt, gefragt;
   private final ExecutorService netz = Executors.newFixedThreadPool(6); private final Handler ui = new Handler(Looper.getMainLooper());
   private final StringBuilder schlange = new StringBuilder(); private boolean gestellt; private volatile boolean zu;
@@ -74,6 +75,10 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
   @Override protected void onDestroy() { zu = true; TourDienst.beiEnde = null; TourDienst.stopp(this); ortung.stopp(); stimme.zu(); netz.shutdownNow(); if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
   @Override public void onBackPressed() { if (web == null) { finish(); return; } web.evaluateJavascript("window.sfZurueck?sfZurueck():false", new ValueCallback<String>() { public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); } }); }
 
+  /** Die WebView meldet der Seite immer „hell“, weil das App-Thema hell ist. Deshalb sagen wir ihr selbst, was im Handy eingestellt ist. */
+  static boolean nacht(Configuration c) { return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+  @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); js("window.sfNacht&&sfNacht(" + nacht(c) + ")"); }
+
   // ---------- Rechte und Standort
   private boolean darf() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
   private void orten() {
@@ -101,8 +106,10 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
 
   class Bruecke {
     @JavascriptInterface public void http(final int id, final String m, final String u, final String k, final String b) { try { netz.execute(new Runnable() { public void run() { MainActivity.this.http(id, m, u, k, b); } }); } catch (RejectedExecutionException e) { } }
-    @JavascriptInterface public String geheimLies() { return tresor.lies(); }
-    @JavascriptInterface public void geheimSchreib(String s) { if (!tresor.schreib(s)) meldung("Der Schlüssel ließ sich nicht speichern."); }
+    @JavascriptInterface public String geheimLies(String wer) { return tresor.lies(wer); }
+    @JavascriptInterface public boolean nacht() { return MainActivity.nacht(getResources().getConfiguration()); }
+    @JavascriptInterface public void grund(final boolean dunkel) { ui.post(new Runnable() { public void run() { if (web != null) web.setBackgroundColor(dunkel ? 0xff1b1913 : 0xfffffdf6); } }); }
+    @JavascriptInterface public void geheimSchreib(String wer, String s) { if (!tresor.schreib(wer, s)) meldung("Der Schlüssel ließ sich nicht speichern."); }
     @JavascriptInterface public void orten() { ui.post(new Runnable() { public void run() { if (sichtbar || TourDienst.soll) MainActivity.this.orten(); else willOrt = true; } }); }
     @JavascriptInterface public void tour(final String t) { ui.post(new Runnable() { public void run() {
       if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && darf()) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, R_NOTIZ);

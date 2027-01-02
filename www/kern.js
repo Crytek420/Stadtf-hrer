@@ -167,6 +167,53 @@
     return l;
   }
 
+  // ---------- Bus und Bahn
+  const FAHRZEUG = { TRAM: 'Tram', BUS: 'Bus', SUBWAY: 'U-Bahn', SUBURBAN: 'S-Bahn', REGIONAL_RAIL: 'Zug', FERRY: 'Fähre', FUNICULAR: 'Standseilbahn', AERIAL_LIFT: 'Seilbahn' };
+  const WEIT = 1000; // kürzere Wege geht man zu Fuß
+  /** Wege in Metern, lange Wege so weit verkürzt, wie Bus oder Bahn sie ungefähr machen: 10 Minuten für Weg und Warten, dann 15 km/h */
+  const mitOepnv = (M, kmh = 4) => M.map(z => z.map(d => d > WEIT ? Math.min(d, (10 + d / 250) * kmh * 1000 / 60) : d));
+  /** Linie aus dem Google-Format, als [[lon,lat],…] */
+  function entpacke(text, stellen) {
+    const l = [], f = 10 ** (stellen || 6); let i = 0, lat = 0, lon = 0;
+    const zahl = () => { let e = 0, m = 1, b; do { b = text.charCodeAt(i++) - 63; e += (b & 31) * m; m *= 32; } while (b >= 32); return e % 2 ? -(e + 1) / 2 : e / 2; };
+    while (i < (text || '').length) { lat += zahl(); lon += zahl(); l.push([lon / f, lat / f]); }
+    return l;
+  }
+  /** Beste Verbindung aus einer MOTIS-Antwort, höchstens einmal umsteigen. null, wenn Laufen kaum länger dauert. ab = Aufbruch in ms, gehMin = Minuten zu Fuß */
+  function verbindung(antwort, ab, gehMin) {
+    let b = null;
+    for (const v of (antwort && antwort.itineraries) || []) {
+      const f = (v.legs || []).filter(l => l.mode !== 'WALK'), minuten = (Date.parse(v.endTime) - ab) / 60000, wert = minuten + (f.length - 1) * 5;
+      if (!f.length || f.length > 2 || !(minuten > 0) || f.some(l => !FAHRZEUG[l.mode] || l.cancelled || !l.from || !l.to) || b && b.wert <= wert) continue;
+      b = { wert, minuten, gehen: v.legs.reduce((s, l) => s + (l.mode === 'WALK' ? (l.duration || 0) / 60 : 0), 0), fahrten: f.map(l => {
+        const art = FAHRZEUG[l.mode], nr = String(l.displayName || l.routeShortName || '').trim();
+        return { linie: nr.toLowerCase().startsWith(art.toLowerCase()) ? nr : (art + ' ' + nr).trim(), richtung: l.headsign || '', stationen: (l.intermediateStops || []).length + 1, ab: Date.parse(l.startTime), von: { name: l.from.name, lat: l.from.lat, lon: l.from.lon }, nach: { name: l.to.name, lat: l.to.lat, lon: l.to.lon }, weg: l.legGeometry ? entpacke(l.legGeometry.points, l.legGeometry.precision) : [] };
+      }) };
+    }
+    return b && b.minuten <= gehMin - 5 ? b : null;
+  }
+  /** Macht aus einer Verbindung Ein- und Ausstiege, die wie Stopps in der Tour stehen. Warte- und Fahrzeit stecken im ersten Einstieg. */
+  function halte(v) {
+    return v.fahrten.flatMap((f, i) => [
+      { id: 'ein' + f.ab, name: 'Haltestelle ' + f.von.name, lat: f.von.lat, lon: f.von.lon, art: 'Haltestelle', halt: 'ein', minuten: i ? 0 : Math.max(1, Math.round(v.minuten - v.gehen)), fahrt: { linie: f.linie, richtung: f.richtung, stationen: f.stationen, ab: f.ab, bis: f.nach.name } },
+      { id: 'aus' + f.ab, name: f.nach.name, lat: f.nach.lat, lon: f.nach.lon, art: 'Haltestelle', halt: 'aus', minuten: 0, linie: f.weg }]);
+  }
+  /** Fahrt von einem Punkt bis zum Ausstieg. Ist die gespeicherte Linie weit weg (mitten in der Fahrt neu geladen), reicht eine Gerade. */
+  function fahrtTeil(von, aus) {
+    const l = aus.linie || [], passt = l.length > 1 && abstand(von, { lon: l[0][0], lat: l[0][1] }) < 200;
+    return { fahrt: true, linie: passt ? l : [[von.lon, von.lat], [aus.lon, aus.lat]] };
+  }
+  /** Fügt Fußwege und Fahrten zu einem Weg zusammen. meter zählt nur, was man läuft. */
+  function fuege(teile) {
+    const w = { linie: [], meter: 0, manoever: [], enden: [], tueren: [], fahrten: [] }; let s = 0;
+    for (const t of teile) {
+      if (t.fahrt) { for (let i = 1; i < t.linie.length; i++) s += abstand({ lon: t.linie[i - 1][0], lat: t.linie[i - 1][1] }, { lon: t.linie[i][0], lat: t.linie[i][1] }); w.enden.push(s); w.tueren.push(null); w.fahrten.push(t.linie); }
+      else { w.manoever.push(...t.manoever.map(m => ({ ...m, weg: m.weg + s }))); w.enden.push(...t.enden.map(e => e + s)); w.tueren.push(...t.tueren); w.meter += t.meter; s += t.meter; }
+      for (const p of t.linie) w.linie.push(p);
+    }
+    return w;
+  }
+
   // ---------- Wann wird geredet?
   /** Gibt den Anlass zurück oder null. z: jetzt, frei, seit (ms seit letzter Rede oder Anfrage), takt (ms), weg (m seit letzter Anfrage), stand (Anfragen im Stehen), neu (bestes Gewicht neuer Orte in der Nähe) */
   function anlass(z) {
@@ -190,5 +237,5 @@
   const dauerText = m => { m = Math.round(m); return m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + m % 60 + ' Min.' : ''); };
   const wegText = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
-  return { abstand, peilung, versetzt, himmel, lage, gehrichtung, tempo, aufLinie, orteAus, ohneDoppelte, gewicht, laenge, sortiere, plane, manoever, anlass, saetze, dauerText, wegText };
+  return { abstand, peilung, versetzt, himmel, lage, gehrichtung, tempo, aufLinie, orteAus, ohneDoppelte, gewicht, laenge, sortiere, plane, manoever, WEIT, mitOepnv, entpacke, verbindung, halte, fahrtTeil, fuege, anlass, saetze, dauerText, wegText };
 });
