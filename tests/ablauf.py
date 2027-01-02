@@ -42,6 +42,7 @@ class Welt:
         if 'wikipedia' in u.netloc:
             if q.get('list') == ['geosearch']: return 200, json.dumps(dict(query=dict(geosearch=[dict(pageid=i, title=o[0], **bei(o[1], o[2])) for i, o in enumerate(ORTE)])))
             return 200, json.dumps(dict(query=dict(pages={'1': dict(extract='Gesicherter Artikeltext.')})))
+        if 'nominatim' in u.netloc and 'reverse' in u.path: return 200, json.dumps(dict(display_name='Vámház körút 9, Budapest'))
         if 'nominatim' in u.netloc: return 200, json.dumps([dict(lat=str(S[0]), lon=str(S[1]), name='Vámház körút', display_name='Vámház körút, Budapest')])
         if 'routing' in u.netloc:
             if s.osrm_tot: return 503, ''
@@ -64,7 +65,8 @@ class Welt:
             use = dict(input_tokens=2000, output_tokens=300)
             if s.pause_turn: s.pause_turn = False; return 200, json.dumps(dict(stop_reason='pause_turn', usage=use, content=[dict(type='server_tool_use', id='x', name='web_search', input={})]))
             n = json.loads(b['messages'][0]['content'])
-            if 'orte' in n: a = dict(titel='Rund um den Kálvin tér', stopps=[dict(id=o['id'], warum='Lohnt sich.', wichtig=5 - i % 4, minuten=4) for i, o in enumerate(n['orte'])] + [dict(id='erfunden', warum='', wichtig=9, minuten=999)], pausen=[o['id'] for o in n['zwischenstopps']], gesucht=[])
+            if 'verlauf' in n: a = s.rede(n)
+            elif 'orte' in n: a = dict(titel='Rund um den Kálvin tér', stopps=[dict(id=o['id'], warum='Lohnt sich.', wichtig=5 - i % 4, minuten=4) for i, o in enumerate(n['orte'])] + [dict(id='erfunden', warum='', wichtig=9, minuten=999)], pausen=[o['id'] for o in n['zwischenstopps']], gesucht=[])
             else:
                 x = n.get('stopp') or (n['umgebung'] or [dict(name='die Stadt', id='')])[0]
                 a = dict(sprich=not s.stumm, text='' if s.stumm else f"Das hier ist {x['name']}. Gebaut im 19. Jahrhundert. Nummer {len(s.ki)}.", orte=[x['id']])
@@ -72,7 +74,7 @@ class Welt:
         return 404, ''
 BRUECKE = """window.LOG=[];window.UHR=0;window.GEHEIM=%s;window.GEHEIMO='';window.NACHT=false;const echt=Date.now.bind(Date),t0=echt();Date.now=()=>t0+window.UHR*1000+(echt()-t0);
 window.SF={http:(i,m,u,k,b)=>window.pyHttp(m,u,k,b).then(r=>sfHttp(i,r[0],r[1])),geheimLies:w=>w=='openai'?GEHEIMO:GEHEIM,geheimSchreib:(w,s)=>{if(w=='openai')GEHEIMO=s;else GEHEIM=s},nacht:()=>NACHT,grund(d){LOG.push(['grund',d])},orten(){},tour(t){LOG.push(['tour',t])},tourEnde(){LOG.push(['ende'])},notiz(t){LOG.push(['notiz',t])},
-sprich(i,t){LOG.push(['sprich',t]);window.LETZT=i},still(){LOG.push(['still'])},stimmen:()=>JSON.stringify([{id:'de-x-a',guete:500,netz:true,land:'DE'},{id:'de-x-b',guete:400,netz:false,land:'DE'}]),stimme(n){LOG.push(['stimme',n])},mikro(){sfGehoert('Was ist das da links?')}};"""
+sprich(i,t){LOG.push(['sprich',t]);window.LETZT=i},still(){LOG.push(['still'])},stimmen:()=>JSON.stringify([{id:'de-x-a',guete:500,netz:true,land:'DE'},{id:'de-x-b',guete:400,netz:false,land:'DE'}]),stimme(n){LOG.push(['stimme',n])},hoere(){LOG.push(['hoere'])},hoerAuf(){LOG.push(['hoerAuf'])}};"""
 OK = 0
 def pruef(b, was):
     global OK
@@ -85,10 +87,10 @@ def warte(p, bedingung, ms=8000):
         p.wait_for_timeout(10)
     raise AssertionError('Zeit abgelaufen: ' + bedingung)
 class Lauf:
-    def __init__(s, br, welt, geheim='sk-ant-test1234', dunkel=False):
+    def __init__(s, br, welt, geheim='sk-ant-test1234', dunkel=False, hand=True):
         s.w = welt; s.c = br.new_context(viewport=dict(width=390, height=844), color_scheme='dark' if dunkel else 'light', device_scale_factor=2); s.p = s.c.new_page(); s.f = []
         s.p.on('pageerror', lambda e: s.f.append(str(e))); s.p.on('console', lambda m: m.type in ('error','warning') and 'net::' not in m.text and print('   Konsole:', m.text[:200])); s.p.expose_function('pyHttp', lambda m, u, k, b: list(welt.antwort(m, u, b, json.loads(k))))
-        s.p.route('https://**', lambda r: r.abort()); s.p.add_init_script(BRUECKE % json.dumps(geheim) + ('NACHT=true;' if dunkel else '')); s.p.goto(URL); s.pos = dict(lat=S[0], lon=S[1])
+        s.p.route('https://**', lambda r: r.abort()); s.p.add_init_script(BRUECKE % json.dumps(geheim) + ('NACHT=true;' if dunkel else '')); s.p.goto(URL); hand and s.p.click('#vonHand'); s.pos = dict(lat=S[0], lon=S[1])
     def js(s, c): return s.p.evaluate(c)
     def ort(s, o, sek=5, acc=8):
         s.pos = o; s.js(f"UHR+={sek};sfOrt({{lat:{o['lat']},lon:{o['lon']},acc:{acc},speed:0,bearing:null}});0"); s.p.wait_for_timeout(15)
@@ -106,6 +108,30 @@ class Lauf:
     def bild(s, n):
         if BILD: s.p.wait_for_timeout(300); s.p.screenshot(path=str(BILD / (n + '.png')))
     def zu(s): pruef(not s.f, 'JS-Fehler: ' + str(s.f)); pruef(s.js('document.documentElement.scrollWidth<=innerWidth'), 'Seite zu breit'); s.c.close()
+def gespraech(br):
+    ang = lambda **k: dict(dict(start='', dauer_minuten=0, beginn='', ende='offen', bus_und_bahn='offen', pausen=[], wuensche='', gruppe='offen'), **k)
+    w = Welt(); w.skript = []; w.rede = lambda n: w.skript.pop(0)
+    def sag(text, aktion='reden', streichen=(), **k): w.skript.append(dict(sag=text, aktion=aktion, streichen=list(streichen), angaben=ang(**k)))
+    l = Lauf(br, w, hand=False); l.ort(dict(lat=S[0], lon=S[1])); l.bild('20-start')
+    stand = lambda x: warte(l.p, f"G&&G.stand==='{x}'"); hoeren = lambda: l.js("LOG.filter(x=>x[0]=='hoere').length")
+    def runde(antwort): l.rede(); stand('hoert'); l.js("sfHoer('bereit','')"); l.js(f"sfHoer('teil',{json.dumps(antwort[:9])});sfHoer('text',{json.dumps(antwort)})")
+    sag('Hallo ihr! Wie viel Zeit habt ihr?', 'starten'); l.p.click('#sprechen'); stand('spricht'); pruef(hoeren() == 0, 'hört nicht zu, solange es spricht'); pruef(l.js('T===null'), 'startet nicht von selbst')
+    n = json.loads(w.ki[-1]['messages'][0]['content']); pruef('Vámház' in n['standort']['adresse'] and 'tools' not in w.ki[-1], 'KI kennt den Ort')
+    l.rede(); stand('hoert'); pruef(hoeren() == 1, 'hört danach von selbst zu'); l.js("sfHoer('nichts','')"); pruef(hoeren() == 2, 'hört einmal nach'); l.js("sfHoer('nichts','')"); pruef(hoeren() == 2 and l.js('G.stand') == 'wartet', 'lauscht nicht endlos'); l.p.click('#sprechen'); stand('hoert')
+    sag('Worauf habt ihr Lust?', dauer_minuten=120, gruppe='mehrere'); l.js("sfHoer('text','Zwei Stunden')"); stand('spricht'); l.bild('21-gespraech')
+    l.p.click('#sprechen'); pruef(l.js('G.stand') == 'hoert', 'Unterbrechen geht')
+    w.fehler = (529, '{}'); l.js("sfHoer('text','Geschichte und ein Café')"); warte(l.p, "G.stand==='wartet'"); w.fehler = None
+    sag('Alles klar, ich suche euch was.', 'planen', dauer_minuten=120, ende='am_start', bus_und_bahn='nein', pausen=['cafe'], wuensche='Geschichte', gruppe='mehrere'); sag('Ich habe eine Route. Zuerst zum Kálvin tér. Soll es so losgehen?', 'planen', dauer_minuten=120, ende='am_start', pausen=['cafe'], wuensche='Geschichte')
+    l.p.click('#sprechen'); warte(l.p, 'G&&P&&G.stand==="spricht"'); pruef(len(w.skript) == 0, 'plant nicht im Kreis'); pruef(l.js("E.dauer===120&&E.rund===1&&E.pausen[0]==='cafe'&&E.wunsch==='Geschichte'"), 'Angaben übernommen')
+    plan = [json.loads(b['messages'][0]['content']) for b in w.ki if 'PLAN' not in b and 'orte' in json.loads(b['messages'][0]['content'])][-1]; pruef(plan['wuensche'] == 'Geschichte' and plan['dauer_minuten'] == 120, 'Planung kennt die Wünsche'); r = json.loads(w.ki[-1]['messages'][0]['content'])['route']; pruef(len(r['stopps']) > 2 and r['dauer_minuten'] <= 130, 'KI bekommt die echte Route'); l.bild('22-vorschlag')
+    l.p.click('#redePlan'); pruef(l.p.is_visible('#stopps'), 'Liste ansehen'); l.p.click('#zurueck'); pruef(l.p.is_visible('#sprechen') and l.js('!!G&&!!P'), 'zurück ins Gespräch')
+    weg = next(o for o in r['stopps'] if o.get('art') != 'Café' and o['id'] != 'heim'); vorher = l.js('P.stopps.length'); sag('Mach ich.', 'streichen', [weg['id']], dauer_minuten=120); sag('Ist raus. Losgehen?', dauer_minuten=120); l.p.fill('#tippT', 'Ohne ' + weg['name']); l.p.click('#tippen button'); warte(l.p, f'P.stopps.length==={vorher - 1}&&G.stand==="spricht"')
+    sag('Los!', 'starten', dauer_minuten=120, gruppe='mehrere'); runde('Ja, passt, los gehts'); warte(l.p, 'T!==null'); pruef(l.p.is_visible('#tour') and l.js("G===null&&T.stopps.length>1&&LOG.some(x=>x[0]=='tour')"), 'Führung startet'); zahl = hoeren(); l.rede(); pruef(any('erstes Ziel' in t for t in l.gesagt()), 'sagt das erste Ziel'); pruef(l.js('T.kosten') > 0.03, 'Gespräch zählt bei den Kosten'); l.rede(); l.ort(l.pos); l.p.wait_for_timeout(400); pruef(hoeren() == zahl, 'Mikrofon bleibt in der Tour aus')
+    l.p.click('#ende'); l.p.click('#ende'); pruef(l.p.is_visible('#sprechen'), 'danach wieder am Anfang')
+    # Planung scheitert, KI fragt nach; später beginnen; Abbrechen mitten im Denken
+    sag('Hallo!'); l.p.click('#sprechen'); stand('spricht'); w.overpass_tot = True; orte = ORTE[:]; ORTE.clear(); sag('Ich suche.', 'planen', dauer_minuten=60); sag('Hier finde ich nichts. Woanders?', dauer_minuten=60); runde('Eine Stunde'); warte(l.p, 'G.verlauf.some(x=>x.text.startsWith("Die Planung ist fehlgeschlagen"))&&G.stand==="spricht"'); ORTE.extend(orte); w.overpass_tot = False
+    morgen = l.js('feldZeit(Date.now()+86400000)'); sag('Ich suche.', 'planen', dauer_minuten=60, beginn=morgen); sag('Passt das?', dauer_minuten=60, beginn=morgen); runde('Morgen früh'); warte(l.p, 'G&&P&&G.stand==="spricht"'); pruef(l.js('P.spaeter'), 'Beginn morgen'); sag('Bis morgen!', 'starten', dauer_minuten=60, beginn=morgen); runde('Ja'); warte(l.p, 'G===null'); pruef(l.js('T===null') and l.p.is_visible('#startTour'), 'startet morgen nicht schon heute')
+    l.p.click('#zurueck'); l.p.click('#besprechen'); sag('Hallo!'); l.p.click('#sprechen'); l.p.click('#redeEnde'); l.p.wait_for_timeout(100); pruef(l.js('G===null') and l.p.inner_text('#blasen') == '', 'Abbrechen wirkt sofort'); l.zu()
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path='/usr/bin/google-chrome' if pathlib.Path('/usr/bin/google-chrome').exists() else None)
     # 1. Ganze Tour
@@ -127,13 +153,14 @@ with sync_playwright() as pw:
         if not z['p']: pruef(any(t.startswith('Das hier ist ' + z['n'][:12]) for t in g), 'erzählt von ' + z['n'])
     pruef(any('Gleich links' in t for t in g), 'Abbiegen angesagt'); pruef(any('19. Jahrhundert' in t for t in g), 'Satz bleibt ganz'); pruef(any('wieder am Start' in t for t in g), 'Abschied')
     print('  Tour:', len(ziele), 'Stopps,', len(w.ki), 'KI-Aufrufe,', len(g), 'Sätze'); l.zu()
+    gespraech(br)
     # 2. Freie Runde: Stillstand, links/rechts, Frage, Pause, Fehler
     w = Welt(); l = Lauf(br, w); l.ort(dict(lat=S[0], lon=S[1])); l.p.click('#frei'); l.rede(); l.geh(bei(120, 0)); n = len(w.ki); pruef(n >= 1, 'erzählt beim Laufen')
     x = [json.loads(b['messages'][0]['content']) for b in w.ki][-1]; pruef(x['gehrichtung'] in ('Norden', 'unbekannt'), 'Gehrichtung'); 
     for o in x['umgebung']: pruef(('links' in o['lage']) == (next(q for q in ORTE if q[0] == o['name'])[2] < 0) or not re.search('links|rechts', o['lage']), 'Seite stimmt: ' + str(o))
     for _ in range(60): l.ort(l.pos, 60); l.ruhe(); l.rede()
     pruef(len(w.ki) - n <= 9, f'eine Stunde Stillstand kostet fast nichts ({len(w.ki) - n})')
-    l.p.click('#mikro'); l.ruhe(); pruef(json.loads(w.ki[-1]['messages'][0]['content'])['frage'] == 'Was ist das da links?', 'Frage kommt an'); pruef(w.ki[-1]['tools'][0]['max_uses'] == 2, 'Suche erlaubt'); l.bild('4-frage'); l.rede()
+    l.p.click('#mikro'); l.js("sfHoer('bereit','');sfHoer('teil','Was ist');sfHoer('text','Was ist das da links?')"); l.ruhe(); pruef(json.loads(w.ki[-1]['messages'][0]['content'])['frage'] == 'Was ist das da links?', 'Frage kommt an'); pruef(w.ki[-1]['tools'][0]['max_uses'] == 2, 'Suche erlaubt'); l.bild('4-frage'); l.rede()
     w.pause_turn = True; l.p.click('#mehr'); l.ruhe(); pruef(len(w.ki[-1]['messages']) == 2, 'pause_turn wird fortgesetzt'); l.rede()
     w.stumm = True; n = len(l.gesagt()); l.geh(bei(420, 0)); pruef(len(l.gesagt()) == n, 'KI darf schweigen'); w.stumm = False
     w.fehler = (401, '{"error":{"message":"invalid x-api-key"}}'); n = len(w.ki); l.p.click('#mehr'); l.ruhe(); pruef('Schlüssel stimmt nicht' in l.p.inner_text('#text'), 'klare Meldung')

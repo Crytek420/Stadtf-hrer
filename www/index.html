@@ -10,15 +10,26 @@
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="stil.css">
 </head>
-<body data-seite="planen">
+<body data-seite="reden">
 <div id="karte" aria-label="Karte"></div>
 <button id="mitte" type="button" aria-label="Karte auf meinen Standort setzen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="6"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg></button>
 <div id="meldung" role="status" hidden></div>
 
 <main id="blatt">
+  <section id="reden">
+    <header><h1>Stadtführer</h1><button id="zuEinst2" type="button" class="flach">Einstellungen</button></header>
+    <div id="weiter" class="hinweis" hidden><p>Deine letzte Tour ist noch offen.</p><button id="weiterJa" type="button">Weitergehen</button><button id="weiterNein" type="button" class="flach">Verwerfen</button></div>
+    <p id="redeLeer">Wir besprechen kurz, worauf du Lust hast. Dann schlage ich dir eine Route vor und führe dich.</p>
+    <div id="blasen" aria-live="polite"></div><p id="teil"></p>
+    <button id="redePlan" type="button" class="zweit" hidden></button>
+    <div id="redeFuss"><button id="sprechen" type="button"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button><p id="redeStand" role="status"></p></div>
+    <form id="tippen" class="reihe"><input id="tippT" type="text" placeholder="Oder schreiben" autocomplete="off" aria-label="Antwort schreiben" enterkeyhint="send"><button type="submit" class="zweit">Senden</button></form>
+    <div class="reihe"><button id="vonHand" type="button" class="flach">Von Hand planen</button><button id="redeEnde" type="button" class="flach" hidden>Gespräch beenden</button></div>
+  </section>
+
   <section id="planen">
     <header><h1>Stadtführer</h1><button id="zuEinst" type="button" class="flach">Einstellungen</button></header>
-    <div id="weiter" class="hinweis" hidden><p>Deine letzte Tour ist noch offen.</p><button id="weiterJa" type="button">Weitergehen</button><button id="weiterNein" type="button" class="flach">Verwerfen</button></div>
+    <button id="besprechen" type="button" class="zweit">Lieber im Gespräch planen</button>
     <label for="start">Start</label>
     <div class="reihe"><input id="start" type="text" placeholder="Mein Standort" autocomplete="off" enterkeyhint="search"><button id="hier" type="button" class="flach" hidden>Mein Standort</button></div>
     <p class="klein" id="startInfo">Leer lassen für deinen Standort, Adresse eintippen oder auf die Karte tippen.</p>
@@ -83,5 +94,6 @@
 <script src="kern.js"></script>
 <script src="netz.js"></script>
 <script src="app.js"></script>
+<script src="reden.js"></script>
 </body>
 </html>

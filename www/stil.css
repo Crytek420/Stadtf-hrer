@@ -17,7 +17,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);fo
 body[data-seite=plan] #karte,body[data-seite=tour] #karte{flex-basis:42%}
 #blatt{flex:1;overflow-y:auto;overscroll-behavior:contain;border-top:6px solid var(--gelb)}
 section{display:none;padding:16px 18px calc(20px + env(safe-area-inset-bottom,0px));max-width:640px;margin:0 auto}
-body[data-seite=planen] #planen,body[data-seite=warten] #warten,body[data-seite=plan] #plan,body[data-seite=tour] #tour{display:block}
+body[data-seite=reden] #reden,body[data-seite=planen] #planen,body[data-seite=warten] #warten,body[data-seite=plan] #plan,body[data-seite=tour] #tour{display:block}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
 h1,h2{font-weight:800;line-height:1.1;margin:0;text-wrap:balance}h1{font-size:32px}h2{font-size:27px}
 label,legend{display:block;font-weight:800;margin:18px 0 6px;padding:0}output{font-weight:400;margin-left:6px}
@@ -61,3 +61,12 @@ dialog{border:0;border-top:6px solid var(--gelb);padding:20px 18px;width:min(100
 .leaflet-container{font:12px Overpass,sans-serif}
 @media(min-width:900px){body{display:grid;grid-template-columns:1fr 480px}#karte{height:100%}#blatt{border-top:0;border-left:6px solid var(--gelb)}#mitte{right:498px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Gespräch */
+#redeLeer{font-size:19px;margin:16px 0 0}#blasen p{margin:10px 0;padding:11px 14px;border-radius:14px;max-width:88%;width:fit-content;overflow-wrap:anywhere}
+#blasen .ki{background:var(--feld);border-bottom-left-radius:3px}#blasen .gast{background:var(--blau);color:var(--bg);margin-left:auto;border-bottom-right-radius:3px}
+#teil{margin:0;text-align:right;color:var(--leise)}#redePlan{width:100%;margin:8px 0}
+#redeFuss{text-align:center;padding:18px 0 8px}#redeStand{margin:8px 0 0;color:var(--leise)}
+#sprechen{width:96px;height:96px;border-radius:50%;padding:0;display:inline-grid;place-items:center}
+#sprechen[data-stand=hoert]{background:var(--rot);color:var(--bg);animation:hoer 1.1s infinite alternate}#sprechen[data-stand=denkt],#sprechen[data-stand=plant]{opacity:.5}
+@keyframes hoer{to{box-shadow:0 0 0 12px color-mix(in srgb,var(--rot) 25%,transparent)}}
+#tippen input{flex:1 1 auto;width:auto}#tippen button{flex:none}

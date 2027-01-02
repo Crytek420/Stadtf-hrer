@@ -12,6 +12,10 @@ Ein Stadtführer im Ohr. Die App plant einen Spaziergang, läuft per GPS mit und
 
 Für Pausen, Fragen und Überspringen gibt es Knöpfe, die Tour läuft auch mit ausgeschaltetem Bildschirm weiter.
 
+## Testversion: im Gespräch planen
+
+Auf dem Zweig `sprachplanung` liegt `Stadtfuehrer-Test.apk`. Sie wird neben der normalen App installiert und braucht einen eigenen Eintrag für den API-Schlüssel. Ein Tipp auf das Mikrofon startet das Gespräch: Die KI fragt nach, schlägt eine Route vor, ändert sie auf Zuruf und führt nach dem Ja los (`www/reden.js`). Zuhören übernimmt die Spracherkennung von Android (`Ohr.java`). Bauen mit `SF_TEST=1 app/bauen.sh`.
+
 ## So funktioniert es
 
 | Schritt | Womit |

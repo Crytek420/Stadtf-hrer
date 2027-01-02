@@ -19,10 +19,10 @@ import java.util.concurrent.*;
 import org.json.*;
 
 /** Zeigt die Seite aus assets/www und gibt ihr, was ein Browser im Hintergrund nicht kann: Standort, Internet, Stimme, Schlüsselablage. */
-public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoerer {
-  static final String HEIM = "https://localhost/"; static final int R_ORT = 1, R_NOTIZ = 2, A_MIKRO = 3;
+public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoerer, Ohr.Hoerer {
+  static final String HEIM = "https://localhost/"; static final int R_ORT = 1, R_NOTIZ = 2, A_MIKRO = 3, R_MIKRO = 4;
   static final Set<String> ZIELE = new HashSet<String>(Arrays.asList("api.anthropic.com", "api.openai.com", "api.transitous.org", "overpass-api.de", "overpass.private.coffee", "routing.openstreetmap.de", "nominatim.openstreetmap.org"));
-  private WebView web; private Ortung ortung; private Stimme stimme; private Tresor tresor; private String kennung; private boolean sichtbar, willOrt, gefragt;
+  private WebView web; private Ortung ortung; private Stimme stimme; private Tresor tresor; private Ohr ohr; private String kennung; private boolean sichtbar, willOrt, gefragt;
   private final ExecutorService netz = Executors.newFixedThreadPool(6); private final Handler ui = new Handler(Looper.getMainLooper());
   private final StringBuilder schlange = new StringBuilder(); private boolean gestellt; private volatile boolean zu;
 
@@ -30,7 +30,7 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
     super.onCreate(b); String v = "1"; try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { }
     kennung = "Stadtfuehrer/" + v + " (Android; +https://github.com/Crytek420/Stadtf-hrer)";
     try { if (HttpResponseCache.getInstalled() == null) HttpResponseCache.install(new File(getCacheDir(), "karten"), 80L * 1024 * 1024); } catch (Exception e) { }
-    tresor = new Tresor(this); ortung = new Ortung(this, this); stimme = new Stimme(this, this); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+    tresor = new Tresor(this); ortung = new Ortung(this, this); stimme = new Stimme(this, this); ohr = new Ohr(this, this); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
     TourDienst.beiEnde = new Runnable() { public void run() { js("sfEnde()"); } };
     web = new WebView(this); web.setBackgroundColor(getResources().getColor(R.color.grund)); web.setOverScrollMode(View.OVER_SCROLL_NEVER); setContentView(web);
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
@@ -71,8 +71,8 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
 
   // ---------- Leben: ohne Tour ruht der Standort, sobald die App nicht zu sehen ist
   @Override protected void onStart() { super.onStart(); sichtbar = true; if (willOrt && darf()) orten(); }
-  @Override protected void onStop() { super.onStop(); sichtbar = false; if (!TourDienst.soll) ortung.stopp(); HttpResponseCache c = HttpResponseCache.getInstalled(); if (c != null) c.flush(); }
-  @Override protected void onDestroy() { zu = true; TourDienst.beiEnde = null; TourDienst.stopp(this); ortung.stopp(); stimme.zu(); netz.shutdownNow(); if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
+  @Override protected void onStop() { super.onStop(); sichtbar = false; ohr.weg(); gehoert("weg", ""); if (!TourDienst.soll) ortung.stopp(); HttpResponseCache c = HttpResponseCache.getInstalled(); if (c != null) c.flush(); }
+  @Override protected void onDestroy() { zu = true; TourDienst.beiEnde = null; TourDienst.stopp(this); ortung.stopp(); ohr.weg(); stimme.zu(); netz.shutdownNow(); if (web != null) { web.destroy(); web = null; } super.onDestroy(); }
   @Override public void onBackPressed() { if (web == null) { finish(); return; } web.evaluateJavascript("window.sfZurueck?sfZurueck():false", new ValueCallback<String>() { public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); } }); }
 
   /** Die WebView meldet der Seite immer „hell“, weil das App-Thema hell ist. Deshalb sagen wir ihr selbst, was im Handy eingestellt ist. */
@@ -86,8 +86,16 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
     try { if (!ortung.start()) ortFehler("Der Standort ist im Handy ausgeschaltet."); } catch (Exception e) { ortFehler("Der Standort lässt sich nicht abfragen."); }
   }
   private void ortFehler(String t) { js("window.sfOrtFehler&&sfOrtFehler(" + q(t) + ")"); }
-  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] g) { if (rq == R_ORT) { if (darf()) orten(); else { gefragt = g.length > 0; ortFehler("Ohne genauen Standort kann ich nicht mitlaufen. Du kannst ihn in den Android-Einstellungen der App erlauben."); } } }
-  @Override protected void onActivityResult(int rq, int rs, Intent d) { if (rq != A_MIKRO) return; ArrayList<String> l = rs == RESULT_OK && d != null ? d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null; js("sfGehoert(" + q(l == null || l.isEmpty() ? "" : l.get(0)) + ")"); }
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] g) { if (rq == R_MIKRO) { if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) hoere(); else gehoert("fehler", g.length == 0 ? "" : "Ohne Mikrofon kann ich dich nicht hören. Du kannst schreiben oder es in den Android-Einstellungen der App erlauben."); } if (rq == R_ORT) { if (darf()) orten(); else { gefragt = g.length > 0; ortFehler("Ohne genauen Standort kann ich nicht mitlaufen. Du kannst ihn in den Android-Einstellungen der App erlauben."); } } }
+  @Override protected void onActivityResult(int rq, int rs, Intent d) { if (rq != A_MIKRO) return; ArrayList<String> l = rs == RESULT_OK && d != null ? d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null; gehoert(l == null || l.isEmpty() ? "nichts" : "text", l == null || l.isEmpty() ? "" : l.get(0)); }
+  @Override public void gehoert(String art, String t) { js("window.sfHoer&&sfHoer(" + q(art) + "," + q(t) + ")"); }
+  /** Zuhören ohne Fenster. Fehlt der Dienst dafür, kommt das Eingabefenster von Android. */
+  private void hoere() {
+    if (!sichtbar) return;
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, R_MIKRO); return; }
+    if (Ohr.da(this)) try { ohr.hoere(); return; } catch (Exception e) { ohr.weg(); }
+    try { startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE"), A_MIKRO); } catch (Exception e) { gehoert("fehler", "Dieses Handy hat keine Spracheingabe. Du kannst schreiben."); }
+  }
 
   // ---------- Internet, unabhängig von der Seite, damit es im Hintergrund weiterläuft
   private void http(int id, String methode, String url, String kopf, String inhalt) {
@@ -120,6 +128,7 @@ public class MainActivity extends Activity implements Ortung.Hoerer, Stimme.Hoer
     @JavascriptInterface public String stimmen() { return stimme.liste(); }
     @JavascriptInterface public void stimme(final String n) { ui.post(new Runnable() { public void run() { stimme.stimme(n); } }); }
     @JavascriptInterface public void still() { ui.post(new Runnable() { public void run() { stimme.still(); } }); }
-    @JavascriptInterface public void mikro() { ui.post(new Runnable() { public void run() { try { startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE").putExtra(RecognizerIntent.EXTRA_PROMPT, "Was willst du wissen?"), A_MIKRO); } catch (Exception e) { meldung("Dieses Handy hat keine Spracheingabe. Tipp die Frage ein."); } } }); }
+    @JavascriptInterface public void hoere() { ui.post(new Runnable() { public void run() { MainActivity.this.hoere(); } }); }
+    @JavascriptInterface public void hoerAuf() { ui.post(new Runnable() { public void run() { ohr.weg(); } }); }
   }
 }

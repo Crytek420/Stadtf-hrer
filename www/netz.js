@@ -67,6 +67,8 @@ async function adresse(text, nahe) {
   const j = await hole('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=de&q=' + encodeURIComponent(text) + k);
   return j[0] ? { lat: +j[0].lat, lon: +j[0].lon, name: j[0].name || String(j[0].display_name).split(',')[0], lang: j[0].display_name } : null;
 }
+/** Ungefähre Adresse zum Standort, damit die KI weiß, wo man ist */
+async function wobin(p) { letzteAdresse = Date.now(); const j = await hole(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=de&lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}`); return String(j.display_name || '').slice(0, 200); }
 const artikel = new Map();
 /** Anfang des Wikipedia-Artikels als gesicherte Grundlage für die KI */
 async function wissen(o) {
